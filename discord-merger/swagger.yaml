@@ -1,0 +1,604 @@
+openapi: "3.0.3"
+
+info:
+  title: Discord Merger Bot — Command API
+  version: "1.0.0"
+  description: |
+    OpenAPI / Swagger specification describing the Discord Merger Bot commands.
+
+    **Note:** This is not a traditional REST API. The bot exposes its functionality
+    through Discord chat commands (prefix `!`). This specification documents each
+    command as if it were an API endpoint for reference and documentation purposes.
+
+    ## Authentication
+    All commands require the caller to be the **bot owner** (the Discord account
+    that created the bot application on the Developer Portal).
+
+    ## How to Read This Spec
+    - Each "path" represents a Discord command
+    - "Parameters" represent command arguments typed after the command name
+    - "Responses" represent the bot's reply messages in the Discord channel
+  contact:
+    name: Discord Merger Bot
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+
+servers:
+  - url: "discord://bot-commands"
+    description: Discord chat commands (not a real HTTP server)
+
+tags:
+  - name: Messages
+    description: Commands related to channel and message transfer
+  - name: Emojis
+    description: Commands related to custom emoji transfer
+  - name: Stickers
+    description: Commands related to custom sticker transfer
+  - name: Soundboard
+    description: Commands related to soundboard sound transfer
+  - name: Full Merge
+    description: Commands that transfer everything at once
+
+paths:
+  /merge:
+    post:
+      operationId: merge
+      tags:
+        - Messages
+      summary: Transfer all text channels and messages
+      description: |
+        Transfers all text channels and their complete message history from the
+        source server to the destination server.
+
+        **Discord Command:** `!merge`
+
+        ### Behavior
+        1. Iterates through all text channels in the source server, sorted by
+           category position then channel position.
+        2. For each channel, creates (or finds) the matching category and text
+           channel in the destination server.
+        3. Fetches the full message history of the source channel (oldest first).
+        4. Re-posts each message via a webhook in the destination channel,
+           preserving:
+           - Author display name
+           - Author avatar
+           - Message content with `[DD/MM/YYYY HH:MM]` timestamp prefix
+           - Attachments (downloaded and re-uploaded)
+           - Embeds (up to 10)
+           - Sticker references (as text)
+        5. Reports final transfer statistics.
+
+        ### Rate Limiting
+        A 0.6-second delay is applied between each message to respect Discord
+        rate limits.
+
+        ### Idempotency
+        Channels that already exist in the destination (matched by name and
+        category) will be reused. However, messages will be re-posted, so
+        running this command twice will duplicate messages.
+      parameters: []
+      responses:
+        "200":
+          description: Transfer completed successfully
+          content:
+            text/plain:
+              schema:
+                $ref: "#/components/schemas/TransferSummary"
+              example: |
+                🚀 Starting transfer:
+                Arnaqueur Escroc Roublard → AER Epitech Nice
+                Channels to process: 12
+
+                ✅ Transfer complete!
+                Channels created: 12
+                Messages sent: 4521
+                Attachments: 234
+                Emojis: 0 | Stickers: 0 | Sounds: 0
+                Errors: 3
+                Duration: 1:24:33
+        "403":
+          description: Caller is not the bot owner
+          content:
+            text/plain:
+              example: "⛔ Only the bot owner can run this command."
+        "404":
+          description: Source or destination guild not found
+          content:
+            text/plain:
+              example: "❌ Source guild not found. Check SOURCE_GUILD_ID."
+
+  /mergeone:
+    post:
+      operationId: mergeone
+      tags:
+        - Messages
+      summary: Transfer a single text channel by name
+      description: |
+        Transfers a single text channel and its complete message history from
+        the source server to the destination server.
+
+        **Discord Command:** `!mergeone <channel_name>`
+
+        ### Behavior
+        1. Looks up the channel by exact name in the source server.
+        2. Creates (or finds) the matching channel in the destination.
+        3. Fetches and re-posts all messages via webhook.
+
+        ### Use Case
+        Useful for transferring specific channels or retrying failed channels
+        individually.
+      parameters:
+        - name: channel_name
+          in: query
+          required: true
+          description: |
+            The exact name of the text channel to transfer (without the `#` prefix).
+            Must match a channel in the source server.
+          schema:
+            type: string
+          examples:
+            general:
+              value: "general"
+              summary: Transfer the #general channel
+            memes:
+              value: "memes"
+              summary: Transfer the #memes channel
+      responses:
+        "200":
+          description: Channel transferred successfully
+          content:
+            text/plain:
+              example: "✅ #general transferred (1203 messages total)."
+        "403":
+          description: Caller is not the bot owner
+          content:
+            text/plain:
+              example: "⛔ Only the bot owner can run this command."
+        "404":
+          description: Channel not found in source server
+          content:
+            text/plain:
+              example: "❌ Channel `#nonexistent` not found in source server."
+
+  /mergeemojis:
+    post:
+      operationId: mergeemojis
+      tags:
+        - Emojis
+      summary: Transfer all custom emojis
+      description: |
+        Copies all custom emojis (static and animated) from the source server
+        to the destination server.
+
+        **Discord Command:** `!mergeemojis`
+
+        ### Behavior
+        1. Lists all custom emojis in the source guild.
+        2. For each emoji, checks if one with the same name exists in the
+           destination (case-insensitive). Skips if found.
+        3. Downloads the emoji image bytes via `emoji.read()`.
+        4. Creates the emoji in the destination via
+           `guild.create_custom_emoji(name, image)`.
+        5. Waits 1 second between each creation to avoid rate limits.
+
+        ### Limitations
+        - Discord limits custom emojis per server based on Boost level:
+          - Level 0: 50 static + 50 animated
+          - Level 1: 100 + 100
+          - Level 2: 150 + 150
+          - Level 3: 250 + 250
+        - If the destination server is full, creation will fail with `400 Bad Request`.
+      parameters: []
+      responses:
+        "200":
+          description: Emoji transfer completed
+          content:
+            text/plain:
+              schema:
+                $ref: "#/components/schemas/AssetTransferResult"
+              example: |
+                😀 Transferring 45 emojis from Arnaqueur Escroc Roublard → AER Epitech Nice ...
+                ✅ Emojis done — 42 transferred, 3 errors.
+        "403":
+          description: Caller is not the bot owner
+        "404":
+          description: Guild not found
+
+  /mergestickers:
+    post:
+      operationId: mergestickers
+      tags:
+        - Stickers
+      summary: Transfer all custom stickers
+      description: |
+        Copies all custom stickers from the source server to the destination server.
+
+        **Discord Command:** `!mergestickers`
+
+        ### Behavior
+        1. Fetches the full sticker list from both source and destination guilds.
+        2. For each source sticker, checks if one with the same name exists in the
+           destination (case-insensitive). Skips if found.
+        3. Downloads the sticker file via `sticker.read()`.
+        4. Determines the correct file extension based on format type:
+           - `png` → `.png`
+           - `apng` → `.png`
+           - `lottie` → `.json`
+           - `gif` → `.gif`
+        5. Creates the sticker in the destination via
+           `guild.create_sticker(name, description, emoji, file)`.
+        6. Waits 1 second between each creation.
+
+        ### Sticker Properties Preserved
+        - Name
+        - Description (falls back to "Imported sticker" if empty)
+        - Associated emoji (falls back to 😀 if empty)
+        - File content and format
+
+        ### Limitations
+        - Discord limits custom stickers per server based on Boost level:
+          - Level 0: 5
+          - Level 1: 15
+          - Level 2: 30
+          - Level 3: 60
+      parameters: []
+      responses:
+        "200":
+          description: Sticker transfer completed
+          content:
+            text/plain:
+              schema:
+                $ref: "#/components/schemas/AssetTransferResult"
+              example: |
+                🎨 Transferring 8 stickers from Arnaqueur Escroc Roublard → AER Epitech Nice ...
+                ✅ Stickers done — 8 transferred, 0 errors.
+        "403":
+          description: Caller is not the bot owner
+        "404":
+          description: Guild not found
+
+  /mergesoundboard:
+    post:
+      operationId: mergesoundboard
+      tags:
+        - Soundboard
+      summary: Transfer all soundboard sounds
+      description: |
+        Copies all custom soundboard sounds from the source server to the
+        destination server using the Discord REST API v10 directly.
+
+        **Discord Command:** `!mergesoundboard`
+
+        ### Behavior
+        1. Fetches the soundboard sound list from the source guild via
+           `GET /guilds/{id}/soundboard-sounds`.
+        2. Fetches the destination sound list to detect duplicates (by name).
+        3. For each sound:
+           a. Downloads the audio file from `cdn.discordapp.com/soundboard-sounds/{id}`.
+           b. Encodes it as a base64 data URI (`data:audio/ogg;base64,...`).
+           c. Creates the sound in the destination via
+              `POST /guilds/{id}/soundboard-sounds` with JSON payload.
+        4. Waits 1 second between each creation.
+
+        ### Sound Properties Preserved
+        - Name
+        - Audio data (re-encoded as base64)
+        - Volume level
+        - Associated emoji (name and ID)
+
+        ### Technical Notes
+        - This function uses `aiohttp` for direct REST API calls because
+          `discord.py` does not natively support the Soundboard API.
+        - Authentication is done via the bot token in the `Authorization` header.
+      parameters: []
+      responses:
+        "200":
+          description: Soundboard transfer completed
+          content:
+            text/plain:
+              schema:
+                $ref: "#/components/schemas/AssetTransferResult"
+              example: |
+                🔊 Transferring soundboard from Arnaqueur Escroc Roublard → AER Epitech Nice ...
+                ✅ Soundboard done — 15 transferred, 0 errors.
+        "403":
+          description: Caller is not the bot owner
+        "404":
+          description: Guild not found
+
+  /mergeall:
+    post:
+      operationId: mergeall
+      tags:
+        - Full Merge
+      summary: Transfer everything (emojis + stickers + soundboard + channels/messages)
+      description: |
+        Executes a complete server merge by running all transfer operations
+        sequentially in the following order:
+
+        **Discord Command:** `!mergeall`
+
+        ### Execution Order
+        1. **Step 1/4 — Emojis**: Calls `transfer_emojis()`
+        2. **Step 2/4 — Stickers**: Calls `transfer_stickers()`
+        3. **Step 3/4 — Soundboard**: Calls `transfer_soundboard()`
+        4. **Step 4/4 — Channels & Messages**: Iterates all text channels and
+           calls `transfer_channel()` for each
+
+        ### Progress Reporting
+        The bot sends a progress message at the start of each step and a
+        summary at completion. Individual channel progress is logged every
+        50 messages.
+
+        ### Final Summary
+        Reports cumulative statistics for all transferred assets:
+        - Emojis, stickers, sounds count
+        - Channels created, messages sent, attachments count
+        - Total errors
+        - Total duration
+      parameters: []
+      responses:
+        "200":
+          description: Full merge completed
+          content:
+            text/plain:
+              schema:
+                $ref: "#/components/schemas/FullMergeSummary"
+              example: |
+                🚀 FULL MERGE starting:
+                Arnaqueur Escroc Roublard → AER Epitech Nice
+                Emojis: 45 | Channels: 12
+
+                📦 Step 1/4 — Emojis...
+                  ✅ Emojis: 42 transferred, 3 errors.
+                📦 Step 2/4 — Stickers...
+                  ✅ Stickers: 8 transferred, 0 errors.
+                📦 Step 3/4 — Soundboard...
+                  ✅ Soundboard: 15 transferred, 0 errors.
+                📦 Step 4/4 — Channels & messages...
+
+                🎉 FULL MERGE COMPLETE!
+                Emojis: 42 | Stickers: 8 | Sounds: 15
+                Channels: 12 | Messages: 4521 | Attachments: 234
+                Errors: 6
+                Duration: 1:28:45
+        "403":
+          description: Caller is not the bot owner
+        "404":
+          description: Guild not found
+
+components:
+  schemas:
+    TransferSummary:
+      type: object
+      description: Statistics returned after a channel/message transfer
+      properties:
+        channels_created:
+          type: integer
+          description: Number of new channels created in the destination
+          example: 12
+        messages_sent:
+          type: integer
+          description: Total messages re-posted via webhooks
+          example: 4521
+        attachments:
+          type: integer
+          description: Total file attachments re-uploaded
+          example: 234
+        emojis:
+          type: integer
+          description: Emojis transferred (0 for message-only commands)
+          example: 0
+        stickers:
+          type: integer
+          description: Stickers transferred (0 for message-only commands)
+          example: 0
+        sounds:
+          type: integer
+          description: Soundboard sounds transferred (0 for message-only commands)
+          example: 0
+        errors:
+          type: integer
+          description: Total number of errors encountered
+          example: 3
+        duration:
+          type: string
+          description: Elapsed time in HH:MM:SS format
+          example: "1:24:33"
+
+    AssetTransferResult:
+      type: object
+      description: Result of an emoji, sticker, or soundboard transfer
+      properties:
+        transferred:
+          type: integer
+          description: Number of items successfully created
+          example: 42
+        errors:
+          type: integer
+          description: Number of items that failed
+          example: 3
+        skipped:
+          type: integer
+          description: Number of items skipped (already exist)
+          example: 5
+
+    FullMergeSummary:
+      type: object
+      description: Cumulative statistics from a full merge operation
+      properties:
+        emojis:
+          type: integer
+          example: 42
+        stickers:
+          type: integer
+          example: 8
+        sounds:
+          type: integer
+          example: 15
+        channels:
+          type: integer
+          example: 12
+        messages:
+          type: integer
+          example: 4521
+        attachments:
+          type: integer
+          example: 234
+        errors:
+          type: integer
+          example: 6
+        duration:
+          type: string
+          example: "1:28:45"
+
+    GuildConfig:
+      type: object
+      description: Environment configuration for the bot
+      required:
+        - BOT_TOKEN
+        - SOURCE_GUILD_ID
+        - DEST_GUILD_ID
+      properties:
+        BOT_TOKEN:
+          type: string
+          description: Discord bot authentication token from the Developer Portal
+          example: "MTIzNDU2Nzg5MDEyMzQ1Njc4.XXXXXX.XXXXXXXXXXXX"
+        SOURCE_GUILD_ID:
+          type: integer
+          format: int64
+          description: Snowflake ID of the source Discord server
+          example: 123456789012345678
+        DEST_GUILD_ID:
+          type: integer
+          format: int64
+          description: Snowflake ID of the destination Discord server
+          example: 987654321098765432
+
+    InternalFunction:
+      type: object
+      description: |
+        Reference schema for internal bot functions.
+        These are not API endpoints but Python async functions.
+      properties:
+        name:
+          type: string
+        signature:
+          type: string
+        returns:
+          type: string
+        description:
+          type: string
+
+  # Documenting internal functions as x-extensions
+  x-internal-functions:
+    get_or_create_category:
+      name: get_or_create_category
+      signature: "(dest_guild: Guild, category_name: str | None, position: int = 0) -> CategoryChannel | None"
+      returns: "CategoryChannel | None"
+      description: |
+        Finds or creates a category channel in the destination guild.
+        Uses an in-memory cache (`category_map`) keyed by category name.
+        Returns None if `category_name` is None.
+      cache: category_map
+      deduplication: Case-insensitive name match
+
+    get_or_create_channel:
+      name: get_or_create_channel
+      signature: "(dest_guild: Guild, source_channel: GuildChannel) -> TextChannel | None"
+      returns: "TextChannel | None"
+      description: |
+        Mirrors a source text channel in the destination guild.
+        Creates the channel with matching name, category, topic, NSFW flag,
+        and position. Returns None for non-TextChannel inputs.
+        Skips creation if a channel with the same name exists in the same category.
+      deduplication: Name + category match (case-insensitive)
+      properties_copied:
+        - name
+        - category
+        - topic
+        - nsfw
+        - position
+
+    get_webhook:
+      name: get_webhook
+      signature: "(channel: TextChannel) -> Webhook"
+      returns: "Webhook"
+      description: |
+        Returns a reusable webhook named "MergerBot" for the given channel.
+        First checks `webhook_cache`, then looks for an existing webhook,
+        and finally creates a new one if needed.
+      cache: webhook_cache
+      webhook_name: "MergerBot"
+
+    send_via_webhook:
+      name: send_via_webhook
+      signature: "(webhook: Webhook, message: Message) -> None"
+      returns: "None"
+      description: |
+        Re-sends a Discord message through a webhook, preserving:
+        - Author display name (as webhook username)
+        - Author avatar URL (as webhook avatar)
+        - Message content with [DD/MM/YYYY HH:MM] timestamp prefix
+        - Embeds (up to 10)
+        - Attachments (downloaded and re-uploaded as files)
+        - Sticker references (as italicized text)
+        Truncates content to 2000 characters if needed.
+      content_limit: 2000
+      max_embeds: 10
+
+    transfer_channel:
+      name: transfer_channel
+      signature: "(source_channel: TextChannel, dest_channel: TextChannel) -> None"
+      returns: "None"
+      description: |
+        Copies every message from a source channel to a destination channel.
+        Fetches all messages oldest-first, then re-posts each via webhook
+        with a configurable delay (MESSAGE_DELAY).
+        Logs progress every 50 messages.
+      message_delay: 0.6
+      progress_interval: 50
+
+    transfer_emojis:
+      name: transfer_emojis
+      signature: "(source_guild: Guild, dest_guild: Guild) -> tuple[int, int]"
+      returns: "(success_count, error_count)"
+      description: |
+        Copies all custom emojis from source to destination guild.
+        Skips emojis that already exist by name (case-insensitive).
+        Downloads emoji bytes via read() and creates via create_custom_emoji().
+      delay: 1.0
+      deduplication: Name match (case-insensitive)
+
+    transfer_stickers:
+      name: transfer_stickers
+      signature: "(source_guild: Guild, dest_guild: Guild) -> tuple[int, int]"
+      returns: "(success_count, error_count)"
+      description: |
+        Copies all custom stickers from source to destination guild.
+        Skips stickers that already exist by name (case-insensitive).
+        Handles PNG, APNG, GIF, and Lottie formats.
+      delay: 1.0
+      supported_formats:
+        - png
+        - apng
+        - gif
+        - lottie
+
+    transfer_soundboard:
+      name: transfer_soundboard
+      signature: "(source_guild: Guild, dest_guild: Guild) -> tuple[int, int]"
+      returns: "(success_count, error_count)"
+      description: |
+        Copies all soundboard sounds from source to destination guild
+        using the Discord REST API v10 directly via aiohttp.
+        Downloads audio from CDN, encodes as base64 data URI,
+        and creates via POST request.
+      api_version: v10
+      delay: 1.0
+      encoding: base64 data URI
+      endpoints:
+        list: "GET /guilds/{id}/soundboard-sounds"
+        download: "GET https://cdn.discordapp.com/soundboard-sounds/{id}"
+        create: "POST /guilds/{id}/soundboard-sounds"
