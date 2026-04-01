@@ -1,0 +1,60 @@
+meta {
+  name: Attendance - Print
+  type: http
+  seq: 16
+}
+
+post {
+  url: {{baseUrl}}/api/attendance
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "student_email": "jean.dupont@epitech.eu",
+    "print": true,
+    "paper_width": 48,
+    "feed_lines": 3,
+    "no_cut": false
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.ok: eq true
+  res.body.template: eq attendance
+  res.body.printed: eq true
+  res.body.ticket_number: isString
+}
+
+tests {
+  test("should return 200", function() {
+    expect(res.getStatus()).to.equal(200);
+  });
+
+  test("printed should be true", function() {
+    const body = res.getBody();
+    expect(body.ok).to.be.true;
+    expect(body.printed).to.equal(true);
+  });
+
+  test("should use attendance template", function() {
+    expect(res.getBody().template).to.equal("attendance");
+  });
+
+  test("should return ticket number", function() {
+    const tn = res.getBody().ticket_number;
+    expect(tn).to.be.a("string");
+    expect(tn.length).to.equal(6);
+  });
+
+  test("ticket_data should have qr_code with student email", function() {
+    const td = res.getBody().ticket_data;
+    expect(td.qr_code.value).to.contain("jean.dupont@epitech.eu");
+  });
+}

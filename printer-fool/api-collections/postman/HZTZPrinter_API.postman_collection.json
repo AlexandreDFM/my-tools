@@ -760,6 +760,63 @@
       "response": []
     },
     {
+      "name": "Attendance — Print",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"student_email\": \"jean.dupont@epitech.eu\",\n  \"print\": true\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/attendance",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "attendance"]
+        },
+        "description": "Generate AND physically print a personalised student attendance ticket.\n\nRequires the ZJ-8360 printer to be connected and powered on.\nReturns 503 if the printer is not found.\n\nExpected: ok=true, printed=true, template=\"attendance\""
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200', function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "pm.test('ok is true', function () {",
+              "    pm.expect(pm.response.json().ok).to.eql(true);",
+              "});",
+              "",
+              "pm.test('printed is true', function () {",
+              "    pm.expect(pm.response.json().printed).to.eql(true);",
+              "});",
+              "",
+              "pm.test('template is attendance', function () {",
+              "    pm.expect(pm.response.json().template).to.eql('attendance');",
+              "});",
+              "",
+              "pm.test('student name derived from email', function () {",
+              "    pm.expect(pm.response.json().student.name).to.eql('Jean Dupont');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
       "name": "Attendance — With Extend",
       "request": {
         "method": "POST",

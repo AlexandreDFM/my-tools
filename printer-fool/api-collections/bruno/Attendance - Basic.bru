@@ -36,40 +36,40 @@ tests {
   test("should return 200", function() {
     expect(res.getStatus()).to.equal(200);
   });
-
+  
   test("should have ok=true", function() {
     const body = res.getBody();
     expect(body.ok).to.be.true;
   });
-
+  
   test("should use attendance template", function() {
     const body = res.getBody();
     expect(body.template).to.equal("attendance");
   });
-
+  
   test("should derive student name from email", function() {
     const body = res.getBody();
     expect(body.student.name).to.equal("Jean Dupont");
     expect(body.student.email).to.equal("jean.dupont@epitech.eu");
   });
-
+  
   test("should NOT print by default", function() {
     const body = res.getBody();
     expect(body.printed).to.equal(false);
   });
-
+  
   test("should return a ticket number", function() {
     const body = res.getBody();
     expect(body.ticket_number).to.be.a("string");
     expect(body.ticket_number.length).to.equal(6);
   });
-
+  
   test("should return a preview with student name", function() {
     const body = res.getBody();
     expect(body.preview).to.contain("Jean Dupont");
     expect(body.preview).to.contain("EPITECH");
   });
-
+  
   test("ticket_data should contain all sections", function() {
     const td = res.getBody().ticket_data;
     expect(td).to.have.property("merchant");
@@ -83,7 +83,7 @@ tests {
     expect(td).to.have.property("fun");
     expect(td).to.have.property("footer");
   });
-
+  
   test("QR code value should contain student email", function() {
     const td = res.getBody().ticket_data;
     expect(td.qr_code.value).to.contain("jean.dupont@epitech.eu");

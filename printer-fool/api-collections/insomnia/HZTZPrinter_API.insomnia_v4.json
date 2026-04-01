@@ -412,6 +412,36 @@
       "settingFollowRedirects": "global"
     },
     {
+      "_id": "req_attendance_print",
+      "_type": "request",
+      "parentId": "fld_attendance",
+      "name": "Attendance — Print",
+      "description": "Generate AND physically print a personalised student attendance ticket.\nRequires the ZJ-8360 printer to be connected and powered on.\nReturns 503 if the printer is not found.\n\nExpected: ok=true, printed=true, template=\"attendance\"",
+      "method": "POST",
+      "url": "{{ _.baseUrl }}/api/attendance",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"student_email\": \"jean.dupont@epitech.eu\",\n  \"print\": true\n}"
+      },
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json",
+          "id": "hdr_att_print_ct"
+        }
+      ],
+      "parameters": [],
+      "authentication": {},
+      "metaSortKey": 2,
+      "isPrivate": false,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "settingDisableRenderRequestBody": false,
+      "settingEncodeUrl": true,
+      "settingRebuildPath": true,
+      "settingFollowRedirects": "global"
+    },
+    {
       "_id": "req_attendance_extend",
       "_type": "request",
       "parentId": "fld_attendance",
@@ -432,7 +462,7 @@
       ],
       "parameters": [],
       "authentication": {},
-      "metaSortKey": 2,
+      "metaSortKey": 3,
       "isPrivate": false,
       "settingStoreCookies": true,
       "settingSendCookies": true,
@@ -462,7 +492,7 @@
       ],
       "parameters": [],
       "authentication": {},
-      "metaSortKey": 3,
+      "metaSortKey": 4,
       "isPrivate": false,
       "settingStoreCookies": true,
       "settingSendCookies": true,
@@ -492,7 +522,7 @@
       ],
       "parameters": [],
       "authentication": {},
-      "metaSortKey": 4,
+      "metaSortKey": 5,
       "isPrivate": false,
       "settingStoreCookies": true,
       "settingSendCookies": true,
