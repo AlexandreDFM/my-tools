@@ -38,6 +38,11 @@ class ZJ8360Printer:
     # Paramètres d'initialisation
     INIT = b"\x1b\x40"  # ESC @ - Initialiser
 
+    # Code pages ESC/POS
+    CODE_PAGE_PC437  = 0   # USA (défaut usine)
+    CODE_PAGE_PC850  = 2   # Multilingue — français, espagnol, etc.
+    CODE_PAGE_PC1252 = 16  # Windows Latin-1
+
     def __init__(
         self,
         vendor_id: int = VENDOR_ID,
@@ -58,6 +63,7 @@ class ZJ8360Printer:
         self.device = None
         self.endpoint_out = None
         self.endpoint_in = None
+        self.code_page = self.CODE_PAGE_PC850  # CP850 par défaut (accents français)
 
     def connect(self) -> bool:
         """
@@ -162,22 +168,42 @@ class ZJ8360Printer:
             return False
 
     def _initialize(self):
-        """Initialiser l'imprimante."""
+        """Initialiser l'imprimante avec les paramètres par défaut."""
         self._send_command(self.INIT)
+        self.set_code_page(self.code_page)
 
-    def print_text(self, text: str, encoding: str = "utf-8") -> bool:
+    def set_code_page(self, code_page: int = CODE_PAGE_PC850) -> bool:
         """
-        Imprimer du texte simple.
+        Sélectionner la table de caractères (ESC t n).
+
+        Valeurs courantes :
+          0  = PC437  (USA)
+          2  = PC850  (Multilingue — accents français/espagnol/...)
+         16  = WPC1252 (Windows Latin-1)
+
+        Returns:
+            True si succès, False sinon
+        """
+        command = self.ESC + b"\x74" + bytes([code_page])
+        return self._send_command(command)
+
+    def print_text(self, text: str, encoding: str = "cp850") -> bool:
+        """
+        Imprimer du texte.
+
+        L'encodage CP850 (par défaut) couvre tous les caractères
+        d'Europe occidentale dont les accents français (é, è, à, ç, etc.).
+        Les caractères hors CP850 sont remplacés par '?'.
 
         Args:
-            text: Texte à imprimer
-            encoding: Encodage du texte (par défaut utf-8)
+            text:     Texte à imprimer
+            encoding: Encodage cible (par défaut cp850)
 
         Returns:
             True si succès, False sinon
         """
         try:
-            data = text.encode(encoding) + b"\n"
+            data = text.encode(encoding, errors="replace") + b"\n"
             return self._send_command(data)
         except Exception as e:
             logger.error(f"Erreur lors de l'impression: {e}")
@@ -353,6 +379,30 @@ class ZJ8360Printer:
         except Exception as e:
             logger.error(f"Erreur lors de l'impression du reçu: {e}")
             return False
+
+    def print_image_escpos(self, escpos_data: bytes, alignment: str = "center") -> bool:
+        """
+        Imprimer une image raster via une séquence de commandes ESC/POS
+        pré-générée (ex. GS v 0).
+
+        Args:
+            escpos_data: Octets de commande ESC/POS pour l'image
+            alignment:   Alignement ('left', 'center', 'right')
+
+        Returns:
+            True si succès, False sinon
+        """
+        try:
+            self.set_alignment(alignment)
+            if not self._send_command(escpos_data):
+                return False
+            # Avancer d'une ligne après l'image
+            self._send_command(b"\n")
+            return True
+        except Exception as e:
+            logger.error(f"Erreur lors de l'impression de l'image: {e}")
+            return False
+
 
 def list_usb_devices():
     """

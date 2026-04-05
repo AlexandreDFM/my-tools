@@ -227,6 +227,71 @@ class BarcodeSection:
         return result
 
 
+@dataclass
+class ImageSection:
+    """Section image (logo, bannière, etc.) dans un template de ticket.
+
+    L'image peut être résolue depuis les données du ticket via un
+    ``FieldReference`` ou être un chemin statique intégré au template.
+
+    Le champ résolu peut être :
+    - Une chaîne  : chemin local, URL ou données base64
+    - Un dict     : ``{"path": ..., "url": ..., "base64": ...,
+                       "width": <px>, "align": "center"}``
+    """
+
+    field_ref: Optional[FieldReference] = None
+    static_source: Optional[str] = None
+    width_px: int = 200
+    align: str = "center"
+    position: str = "header"   # "header" | "before_card" | "before_details" | "after_details"
+
+    def resolve(self, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """Résoudre les informations source de l'image depuis les données.
+
+        Returns:
+            Dict avec clés ``source``, ``source_type``, ``width``, ``align``
+            et ``position``, ou ``None`` si non résolu.
+        """
+        raw: Any = None
+        if self.field_ref:
+            field = self.field_ref.resolve(data)
+            if field and field.value is not None:
+                raw = field.value
+
+        if raw is None and self.static_source:
+            raw = self.static_source
+
+        if raw is None:
+            return None
+
+        if isinstance(raw, dict):
+            source = raw.get("path") or raw.get("url") or raw.get("base64")
+            if not source:
+                return None
+            source_type = (
+                "path"   if raw.get("path")   else
+                "url"    if raw.get("url")    else
+                "base64"
+            )
+            return {
+                "source":      source,
+                "source_type": source_type,
+                "width":       int(raw.get("width", self.width_px)),
+                "align":       raw.get("align", self.align),
+                "position":    self.position,
+            }
+
+        # Chaîne brute — on considère que c'est un chemin local
+        return {
+            "source":      str(raw),
+            "source_type": "path",
+            "width":       self.width_px,
+            "align":       self.align,
+            "position":    self.position,
+        }
+
+
 class TicketTemplate:
     """
     Main template for event tickets.
@@ -258,6 +323,12 @@ class TicketTemplate:
         # List template (for pass list view)
         self.list_title_field: Optional[FieldReference] = None
         self.list_subtitle_field: Optional[FieldReference] = None
+
+        # Images (logo, bannière, etc.)
+        self.image_sections: List[ImageSection] = []
+        # Si True, détecte automatiquement une image depuis les clés "image" ou "logo"
+        # des données du ticket (position "header")
+        self.auto_header_image: bool = True
 
     def add_card_row(self, layout: ItemLayout = ItemLayout.ONE_ITEM) -> TemplateRow:
         """Add a row to the card template."""
@@ -362,6 +433,57 @@ class TicketTemplate:
 
         return result
 
+    def render_images(self, data: Dict[str, Any]) -> List[Dict[str, Any]]:
+        """Résoudre toutes les sections image du template.
+
+        Si ``auto_header_image`` est activé, détecte automatiquement
+        les clés ``"image"`` et ``"logo"`` dans les données.
+
+        Returns:
+            Liste de dicts ``{source, source_type, width, align, position}``
+        """
+        result: List[Dict[str, Any]] = []
+
+        # Auto-détection d'une image d'en-tête dans les données
+        if self.auto_header_image:
+            for key in ("image", "logo"):
+                val = data.get(key)
+                if not val:
+                    continue
+                if isinstance(val, dict):
+                    source = val.get("path") or val.get("url") or val.get("base64")
+                    if source:
+                        source_type = (
+                            "path"   if val.get("path")   else
+                            "url"    if val.get("url")    else
+                            "base64"
+                        )
+                        result.append({
+                            "source":      source,
+                            "source_type": source_type,
+                            "width":       int(val.get("width", 200)),
+                            "align":       val.get("align", "center"),
+                            "position":    "header",
+                        })
+                        break
+                elif isinstance(val, str) and val:
+                    result.append({
+                        "source":      val,
+                        "source_type": "path",
+                        "width":       200,
+                        "align":       "center",
+                        "position":    "header",
+                    })
+                    break
+
+        # Sections image explicites définies dans le template
+        for img_sec in self.image_sections:
+            resolved = img_sec.resolve(data)
+            if resolved:
+                result.append(resolved)
+
+        return result
+
     def render_full(self, data: Dict[str, Any]) -> Dict[str, Any]:
         """
         Render complete ticket structure.
@@ -373,12 +495,13 @@ class TicketTemplate:
             Dictionary with all rendered sections
         """
         return {
-            "title": self.title,
-            "header": self.render_header(data),
-            "card": self.render_card(data),
+            "title":   self.title,
+            "header":  self.render_header(data),
+            "images":  self.render_images(data),
+            "card":    self.render_card(data),
             "barcode": self.render_barcode(data),
             "details": self.render_details(data),
-            "list": self.render_list(data),
+            "list":    self.render_list(data),
         }
 
 

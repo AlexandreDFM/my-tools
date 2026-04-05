@@ -16,12 +16,14 @@ from .template_system import (
     FieldSelector,
     DetailItem,
     BarcodeSection,
+    ImageSection,
 )
 from .ticket_renderer import (
     TicketRenderer,
     TicketPrinter,
     PrinterConfig,
     make_printer_safe,
+    ImageLoader,
 )
 from .qrcode_generator import (
     QRCodeGenerator,
@@ -49,11 +51,13 @@ __all__ = [
     "FieldSelector",
     "DetailItem",
     "BarcodeSection",
+    "ImageSection",
     # Rendering
     "TicketRenderer",
     "TicketPrinter",
     "PrinterConfig",
     "make_printer_safe",
+    "ImageLoader",
     # QR Codes
     "QRCodeGenerator",
     "get_qr_code_ascii",
