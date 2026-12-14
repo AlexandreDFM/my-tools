@@ -15,3 +15,7 @@ Small standalone tools, each in its own folder with its own README and setup. Ev
 | `header/` | `AlexandreDFM/header` |
 | `discord-merger/` | `AlexandreDFM/DiscordMerger` |
 | `printer-fool/` | `AlexandreDFM/PrinterFool` |
+
+## License
+
+MIT — see [LICENSE](LICENSE). It applies to every tool in this repository.

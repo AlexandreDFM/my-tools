@@ -139,5 +139,5 @@ Permission is hereby granted, free of charge, to any person obtaining a copy
 
 ## License
 
-MIT License — see [LICENSE](LICENSE) for details.
+MIT License — see [LICENSE](../LICENSE) for details.
 
